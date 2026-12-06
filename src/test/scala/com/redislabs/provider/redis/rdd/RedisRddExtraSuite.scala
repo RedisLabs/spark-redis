@@ -124,8 +124,9 @@ trait RedisRddExtraSuite extends SparkRedisSuite with Keys with Matchers {
         remaining should be <= ttl.toLong
       }
     }
+  }
 
-  test("toRedisZETs") {
+  test("toRedisZSETs") {
     val map1 = Map("k1" -> "3.14", "k2" -> "2.71")
     val map2 = Map("k3" -> "10", "k4" -> "12", "k5" -> "8", "k6" -> "2")
     val zsets = Seq(
@@ -137,6 +138,47 @@ trait RedisRddExtraSuite extends SparkRedisSuite with Keys with Matchers {
 
     verifyZSET("zset1", map1)
     verifyZSET("zset2", map2)
+  }
+
+  test("toRedisZSETs with ttl") {
+    val prefix = TestUtils.generateRandomKey()
+    val map1 = Map("k1" -> "3.14", "k2" -> "2.71")
+    val map2 = Map("k3" -> "10", "k4" -> "12", "k5" -> "8", "k6" -> "2")
+    val map3 = Map("k7" -> "1", "k8" -> "0.5")
+    val zsets = Seq(
+      (s"$prefix:zset1", map1),
+      (s"$prefix:zset2", map2),
+      (s"$prefix:zset3", map3)
+    )
+    val ttl = 100
+    sc.toRedisZSETs(sc.parallelize(zsets, 1), ttl)(redisConfig, smallBatchConfig)
+
+    zsets.foreach { case (key, expected) =>
+      verifyZSET(key, expected)
+      withConnection(redisConfig.getHost(key).endpoint.connect()) { conn =>
+        val remaining: Long = conn.ttl(key)
+        remaining should be > 0L
+        remaining should be <= ttl.toLong
+      }
+    }
+  }
+
+  test("toRedisZSETs skips empty maps") {
+    val prefix = TestUtils.generateRandomKey()
+    val emptyKey = s"$prefix:empty"
+    val nonEmptyKey = s"$prefix:nonempty"
+    val map1 = Map("k1" -> "1.5", "k2" -> "2.5")
+    val zsets = Seq(
+      (emptyKey, Map.empty[String, String]),
+      (nonEmptyKey, map1)
+    )
+    sc.toRedisZSETs(sc.parallelize(zsets))
+
+    verifyZSET(nonEmptyKey, map1)
+    withConnection(redisConfig.getHost(emptyKey).endpoint.connect()) { conn =>
+      val exists: Boolean = conn.exists(emptyKey)
+      exists should be(false)
+    }
   }
 
   test("connection fails with incorrect user/pass") {

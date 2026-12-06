@@ -7,8 +7,6 @@ import org.apache.spark.rdd.RDD
 import redis.clients.jedis.Pipeline
 import redis.clients.jedis.params.SetParams
 import scala.collection.JavaConverters._
-import scala.collection.JavaConversions.mapAsJavaMap
-import scala.collection.JavaConverters.mapAsJavaMapConverter
 
 /**
   * RedisContext extends sparkContext's functionality with redis functions
@@ -320,8 +318,12 @@ class RedisContext(@transient val sc: SparkContext) extends Serializable {
   }
 
   /**
-    * @param kvs      Write RDD of (zset name, zset member -> score)
-    * @param ttl      time to live
+    * Write RDD of (zset name, zset member -> score).
+    * Empty maps are skipped. Scores must be parseable as `Double`;
+    * non-numeric scores throw `NumberFormatException`.
+    *
+    * @param kvs RDD of tuples (zset name, Map(member, score))
+    * @param ttl time to live
     */
   def toRedisZSETs(kvs: RDD[(String, Map[String, String])], ttl: Int = 0)
                  (implicit
@@ -507,30 +509,21 @@ object RedisContext extends Serializable {
   }
 
   /**
-    * @param zsets  zsetName: map of member -> score to be saved in the target host
-    * @param ttl    time to live
+    * @param zsets zsetName: map of member -> score to be saved in the target host.
+    *              Empty maps are skipped; non-numeric scores throw `NumberFormatException`.
+    * @param ttl   time to live
     */
   def setZset(zsets: Iterator[(String, Map[String, String])],
               ttl: Int,
               redisConfig: RedisConfig,
               readWriteConfig: ReadWriteConfig) {
     implicit val rwConf: ReadWriteConfig = readWriteConfig
-
-    zsets
-      .map { case (key, memberScores) =>
-        (redisConfig.getHost(key), (key, memberScores))
-      }
-      .toArray
-      .groupBy(_._1)
-      .foreach { case (node, arr) =>
-        withConnection(node.endpoint.connect()) { conn =>
-          foreachWithPipeline(conn, arr) { (pipeline, a) =>
-            val (key, memberScores) = a._2
-            pipeline.zadd(key, memberScores.mapValues((v) => Double.box(v.toDouble)).asJava)
-            if (ttl > 0) pipeline.expire(key, ttl.toLong)
-          }
-        }
-      }
+    val rows = zsets.map { case (key, memberScores) => (redisConfig.getHost(key).endpoint, (key, memberScores)) }
+    writeKeys(rows, inTransaction = ttl > 0) { case (key, memberScores) =>
+      nonEmpty(memberScores) { (pipeline: Pipeline) =>
+        pipeline.zadd(key, memberScores.map { case (m, v) => m -> Double.box(v.toDouble) }.asJava)
+      } ++ expireCommand(key, ttl)
+    }
   }
 
   /**
