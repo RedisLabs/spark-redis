@@ -253,6 +253,15 @@ sc.toRedisZSET(zsetRDD, zsetName, ttl)
 
 By default, Sorted Sets won't have any expiry set.
 
+Use the following to store an RDD into multiple Sorted Sets:
+
+```scala
+sc.toRedisZSETs(zsetsRDD)
+sc.toRedisZSETs(zsetsRDD, ttl)
+```
+
+The `zsetsRDD` is an RDD of tuples (`zsetName`, `Map[member, score]`), where each score is a string parsed as a `Double`. An empty map adds no members. With a `ttl`, its `EXPIRE` is still sent, so a key of that name that already exists gets the TTL.
+
 ### Running custom commands
 
 The functions above cover the common read and write patterns. For other commands, for example `SETNX`, `HINCRBY`, `SADD`

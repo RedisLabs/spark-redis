@@ -318,6 +318,21 @@ class RedisContext(@transient val sc: SparkContext) extends Serializable {
   }
 
   /**
+    * Write RDD of (zset name, zset member -> score).
+    * An empty map adds no members; with a `ttl`, its `EXPIRE` is still sent, so an existing key of that name gets
+    * the TTL. Scores must be parseable as `Double`; non-numeric scores throw `NumberFormatException`.
+    *
+    * @param kvs RDD of tuples (zset name, Map(member, score))
+    * @param ttl time to live
+    */
+  def toRedisZSETs(kvs: RDD[(String, Map[String, String])], ttl: Int = 0)
+                 (implicit
+                  redisConfig: RedisConfig = RedisConfig.fromSparkConf(sc.getConf),
+                  readWriteConfig: ReadWriteConfig = ReadWriteConfig.fromSparkConf(sc.getConf)) {
+    kvs.foreachPartition(partition => setZset(partition, ttl, redisConfig, readWriteConfig))
+  }
+
+  /**
     * @param vs      RDD of values
     * @param setName target set's name which hold all the vs
     * @param ttl     time to live
@@ -491,6 +506,25 @@ object RedisContext extends Serializable {
       (pipeline: Pipeline) => pipeline.zadd(zsetName, v.toDouble, k)
     }
     writeToKey(redisConfig.getHost(zsetName).endpoint, members, expireCommand(zsetName, ttl))
+  }
+
+  /**
+    * @param zsets zsetName: map of member -> score to be saved in the target host.
+    *              An empty map adds no members, but its key still gets the `EXPIRE` when `ttl` is set;
+    *              non-numeric scores throw `NumberFormatException`.
+    * @param ttl   time to live
+    */
+  def setZset(zsets: Iterator[(String, Map[String, String])],
+              ttl: Int,
+              redisConfig: RedisConfig,
+              readWriteConfig: ReadWriteConfig) {
+    implicit val rwConf: ReadWriteConfig = readWriteConfig
+    val rows = zsets.map { case (key, memberScores) => (redisConfig.getHost(key).endpoint, (key, memberScores)) }
+    writeKeys(rows, inTransaction = ttl > 0) { case (key, memberScores) =>
+      nonEmpty(memberScores) { (pipeline: Pipeline) =>
+        pipeline.zadd(key, memberScores.map { case (m, v) => m -> Double.box(v.toDouble) }.asJava)
+      } ++ expireCommand(key, ttl)
+    }
   }
 
   /**
