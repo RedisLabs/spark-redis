@@ -319,8 +319,8 @@ class RedisContext(@transient val sc: SparkContext) extends Serializable {
 
   /**
     * Write RDD of (zset name, zset member -> score).
-    * Empty maps are skipped. Scores must be parseable as `Double`;
-    * non-numeric scores throw `NumberFormatException`.
+    * An empty map adds no members; with a `ttl`, its `EXPIRE` is still sent, so an existing key of that name gets
+    * the TTL. Scores must be parseable as `Double`; non-numeric scores throw `NumberFormatException`.
     *
     * @param kvs RDD of tuples (zset name, Map(member, score))
     * @param ttl time to live
@@ -510,7 +510,8 @@ object RedisContext extends Serializable {
 
   /**
     * @param zsets zsetName: map of member -> score to be saved in the target host.
-    *              Empty maps are skipped; non-numeric scores throw `NumberFormatException`.
+    *              An empty map adds no members, but its key still gets the `EXPIRE` when `ttl` is set;
+    *              non-numeric scores throw `NumberFormatException`.
     * @param ttl   time to live
     */
   def setZset(zsets: Iterator[(String, Map[String, String])],

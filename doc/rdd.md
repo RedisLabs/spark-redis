@@ -260,7 +260,7 @@ sc.toRedisZSETs(zsetsRDD)
 sc.toRedisZSETs(zsetsRDD, ttl)
 ```
 
-The `zsetsRDD` is an RDD of tuples (`zsetName`, `Map[member, score]`), where each score is a string parsed as a `Double`. Empty maps are skipped.
+The `zsetsRDD` is an RDD of tuples (`zsetName`, `Map[member, score]`), where each score is a string parsed as a `Double`. An empty map adds no members. With a `ttl`, its `EXPIRE` is still sent, so a key of that name that already exists gets the TTL.
 
 ### Running custom commands
 

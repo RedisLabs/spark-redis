@@ -127,17 +127,18 @@ trait RedisRddExtraSuite extends SparkRedisSuite with Keys with Matchers {
   }
 
   test("toRedisZSETs") {
+    val prefix = TestUtils.generateRandomKey()
     val map1 = Map("k1" -> "3.14", "k2" -> "2.71")
     val map2 = Map("k3" -> "10", "k4" -> "12", "k5" -> "8", "k6" -> "2")
     val zsets = Seq(
-      ("zset1", map1),
-      ("zset2", map2)
+      (s"$prefix:zset1", map1),
+      (s"$prefix:zset2", map2)
     )
     val rdd = sc.parallelize(zsets)
     sc.toRedisZSETs(rdd)
 
-    verifyZSET("zset1", map1)
-    verifyZSET("zset2", map2)
+    verifyZSET(s"$prefix:zset1", map1)
+    verifyZSET(s"$prefix:zset2", map2)
   }
 
   test("toRedisZSETs with ttl") {
@@ -234,6 +235,6 @@ trait RedisRddExtraSuite extends SparkRedisSuite with Keys with Matchers {
 
   def verifyZSET(zset: String, vals: Map[String, String]): Unit = {
     val zsetWithScore = sc.fromRedisZSetWithScore(zset).sortByKey().collect
-    zsetWithScore should be(vals.mapValues((v) => v.toDouble).toArray.sortBy(_._1))
+    zsetWithScore should be(vals.map { case (member, score) => member -> score.toDouble }.toArray.sortBy(_._1))
   }
 }
