@@ -7,6 +7,7 @@ import redis.clients.jedis.{Jedis, JedisFactory, JedisPool, JedisPoolConfig, Pro
 
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
+import javax.net.ssl.SSLParameters
 
 
 object ConnectionPool extends Logging {
@@ -30,9 +31,10 @@ object ConnectionPool extends Logging {
       password: String,
       database: Int,
       clientName: String,
-      ssl: Boolean
+      ssl: Boolean,
+      sslParameters: SSLParameters
   ) extends JedisFactory(
-      host, port, connectionTimeout, soTimeout, user, password, database, clientName, ssl, null, null, null
+      host, port, connectionTimeout, soTimeout, user, password, database, clientName, ssl, null, sslParameters, null
   ) {
 
     override def makeObject(): PooledObject[Jedis] = {
@@ -86,9 +88,17 @@ object ConnectionPool extends Logging {
     poolConfig.setTimeBetweenEvictionRuns(Duration.ofSeconds(30))
     poolConfig.setNumTestsPerEvictionRun(-1)
 
+    val sslParameters = if (re.ssl) {
+      val parameters = new SSLParameters()
+      // JSSE's HTTPS identity rules check the Redis endpoint's DNS name or IP during the TLS handshake.
+      parameters.setEndpointIdentificationAlgorithm("HTTPS")
+      parameters
+    } else {
+      null
+    }
     val factory = new SparkRedisJedisFactory(
       re.host, re.port, re.timeout, re.timeout, re.user, re.auth, re.dbNum,
-      RedisConfig.clientNameOrNull(re.clientName), re.ssl
+      RedisConfig.clientNameOrNull(re.clientName), re.ssl, sslParameters
     )
     new JedisPool(poolConfig, factory)
   }
