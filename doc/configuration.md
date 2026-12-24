@@ -130,6 +130,10 @@ you configure with the standard `javax.net.ssl.*` system properties:
 * For mutual TLS (the server requires a client certificate), also provide a keystore with `javax.net.ssl.keyStore`,
   `javax.net.ssl.keyStorePassword` and `javax.net.ssl.keyStoreType`.
 
+The TLS handshake verifies the DNS name or IP address of each Redis endpoint against its server certificate. For
+Redis Cluster and replica discovery, the addresses Redis advertises must also match the corresponding certificates.
+When an endpoint is an IP address, include it as an IP subject alternative name in the certificate.
+
 The properties must be set on the driver **and** on the executors, because both open connections to Redis:
 
 ```bash

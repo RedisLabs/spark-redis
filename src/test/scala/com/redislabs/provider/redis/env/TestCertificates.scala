@@ -48,15 +48,22 @@ object TestCertificates {
   }
 
   /** The TLS Redis's certificate, for 127.0.0.1 and localhost, the addresses the suites connect to. */
-  val serverCertificate: X509Certificate = {
-    val builder = certificateBuilder(serial = 2, new X500Name("CN=localhost"), serverKeys)
+  val serverCertificate: X509Certificate = serverCertificateFor(serial = 2, Array(
+    new GeneralName(GeneralName.iPAddress, "127.0.0.1"),
+    new GeneralName(GeneralName.dNSName, "localhost")))
+
+  /** Signed by the same trusted CA, but valid only for the DNS name localhost. */
+  def dnsOnlyServerCertificatePem: Array[Byte] =
+    pem("CERTIFICATE", serverCertificateFor(serial = 3, Array(
+      new GeneralName(GeneralName.dNSName, "localhost"))).getEncoded)
+
+  private def serverCertificateFor(serial: Int, names: Array[GeneralName]): X509Certificate = {
+    val builder = certificateBuilder(serial, new X500Name("CN=localhost"), serverKeys)
     builder.addExtension(Extension.basicConstraints, true, new BasicConstraints(false))
     builder.addExtension(Extension.keyUsage, true,
       new KeyUsage(KeyUsage.digitalSignature | KeyUsage.keyEncipherment))
     builder.addExtension(Extension.extendedKeyUsage, false, new ExtendedKeyUsage(KeyPurposeId.id_kp_serverAuth))
-    builder.addExtension(Extension.subjectAlternativeName, false, new GeneralNames(Array(
-      new GeneralName(GeneralName.iPAddress, "127.0.0.1"),
-      new GeneralName(GeneralName.dNSName, "localhost"))))
+    builder.addExtension(Extension.subjectAlternativeName, false, new GeneralNames(names))
     signedByCa(builder)
   }
 

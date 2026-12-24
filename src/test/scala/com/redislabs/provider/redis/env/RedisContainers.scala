@@ -87,12 +87,16 @@ object RedisContainers {
 
   // The certificates are generated for this JVM (see TestCertificates) and handed to the container from memory. Then
   // the JVM's default SSLContext, which Spark-Redis connects with when `ssl` is set, trusts their CA only.
-  private lazy val tls: Try[RedisContainer] = Try {
+  private lazy val tls: Try[RedisContainer] = Try(startTls(TestCertificates.serverCertificatePem))
+
+  private lazy val dnsOnlyTls: Try[RedisContainer] = Try(startTls(TestCertificates.dnsOnlyServerCertificatePem))
+
+  private def startTls(certificatePem: Array[Byte]): RedisContainer = {
     val c = new RedisContainer
     copy(c, "containers/standalone-tls.conf", s"$ConfDir/redis.conf")
     copy(c, "containers/users.acl", s"$ConfDir/users.acl")
     Seq(
-      "redis.crt" -> TestCertificates.serverCertificatePem,
+      "redis.crt" -> certificatePem,
       "redis.key" -> TestCertificates.serverKeyPem,
       "ca.crt" -> TestCertificates.caCertificatePem
     ).foreach { case (name, pem) =>
@@ -143,6 +147,9 @@ object RedisContainers {
     * truststore for that server's certificate (see `test.jvm.options` in `pom.xml`).
     */
   def tlsPort: Int = if (Enabled) tls.get.getMappedPort(TlsPort) else TlsPort
+
+  /** TLS-only Redis whose certificate covers localhost but has no IP subject alternative name. */
+  def dnsOnlyTlsPort: Option[Int] = if (Enabled) Some(dnsOnlyTls.get.getMappedPort(TlsPort)) else None
 
   /** Port of the first of three cluster primaries, with `default` (no password) and `alice`/`p1pp0`. */
   def clusterPort: Int = if (Enabled) cluster.get._2.head else 7379
